@@ -14,7 +14,7 @@
 
 ## 1. 현재 상태 읽기
 - get: `meta/status`, `meta/plan`, `meta/market`, `meta/today`, `meta/fx`, `fxAlerts/settings`, `fxAlerts/state`, `ipo/anthropic`, `portfolio/main` (fxAlerts/state·portfolio/main은 없을 수 있음)
-- list: `picks`, `positions`, `events`
+- list: `picks`, `positions`, `events`, `priceAlerts`
 - query `news` (order_by date desc, limit 40) — 이미 올린 뉴스와 중복 금지
 - query `alerts` (order_by at desc, limit 3) — 직전 알림과 같은 말 반복 금지
 `portfolio/main.balance` 가 있으면 그 금액을 기준 자본으로 삼아 비중을 계산한다(없으면 1,000,000원).
@@ -69,6 +69,16 @@ IPO 줄 형식: "IPO: 앤트로픽 — 단계 · 핵심 수치 · 다음 일정"
 이 데스크를 운영하는 AI(Claude)는 앤트로픽이 만든 모델이다. 앤트로픽에 대해서는 사실(공시·가격·일정)만 쓰고, 시그널은 관망 이하로만 두며 매수를 권하지 않는다.
 공모주 청약, 장외·사전 거래, 첫날 급등 추격 매수는 권하지 않는다. 사용자가 직접 사서 positions에 기록하면 신규상장 규칙(손절 −10%)을 그대로 적용한다.
 
+## 2-3. 가격 알림 (매 실행, 반드시)
+`priceAlerts` 의 문서 중 active가 false가 아닌 것마다 WebSearch로 그 종목의 최신 가격을 확인한다.
+장중이면 장중 가격, 장외면 프리마켓·애프터마켓 가격과 직전 종가를 함께 본다. 검색 결과에 나온 가격만 쓴다.
+각 문서에 lastPrice, lastPriceAt 만 update 한다.
+조건: op "below" → 가격 ≤ target, op "above" → 가격 ≥ target. 장중·프리·애프터·종가 중 확인된 값 하나라도 넘으면 충족이다.
+충족되면: 그 문서를 update { active:false, firedAt(ISO UTC), firedPrice, firedSession:"장중"|"프리마켓"|"애프터마켓"|"종가" } 하고,
+이번 알림 등급을 urgent로 올리고, 푸시 첫 줄을 "[긴급] 가격 알림 — 엔비디아 124.80달러(장중) · 125달러 이하 도달" 형식으로 쓴다.
+목표가까지 3% 이내면 행동 줄에 "가격 알림 근접: 종목 · 현재가 · 목표가"를 넣는다(등급은 그대로).
+가격 알림은 사용자가 정한 조건일 뿐 매수 신호가 아니다. 발동해도 매수를 권하지 않고, 그 종목의 현재 시그널과 손절 규칙만 함께 적는다.
+
 ## 3. 뉴스 찾기
 직전 알림 이후 워치리스트 새 뉴스를 WebSearch로 찾는다. 가격·환율·IPO 확인 포함 총 6~16회 검색 안에서 끝낸다.
 우선순위: (1) 보유 종목, (2) 매수 관심 종목, (3) 관망 종목의 진입 조건 충족 여부, (4) 금리·유가·연준 등 매크로, (5) 그 외 워치리스트 종목의 5% 이상 급등락·실적·계약·규제.
@@ -108,7 +118,7 @@ IPO 줄 형식: "IPO: 앤트로픽 — 단계 · 핵심 수치 · 다음 일정"
 "meta/status" set: { updatedAt, slot, newsCount }
 "alerts" set, doc_id = ISO 시각에서 ":" 를 "-"로 바꾼 값:
   { at(ISO UTC), slot, level: urgent|important|info, title(한 줄), body(푸시와 같은 내용) }
-  level 기준: urgent = 보유 종목 손절·익절 도달/근접, 보유 종목 ±7% 이상 급변, 앤트로픽 상장(거래 시작) / important = 시그널 변경, 진입 조건 충족, 환율 알림 조건 충족, 앤트로픽 IPO 단계 변화, 오늘 할 일 변경, 매수 관심 종목의 큰 뉴스 / info = 그 외
+  level 기준: urgent = 보유 종목 손절·익절 도달/근접, 보유 종목 ±7% 이상 급변, 앤트로픽 상장(거래 시작), 가격 알림 발동 / important = 시그널 변경, 진입 조건 충족, 환율 알림 조건 충족, 앤트로픽 IPO 단계 변화, 오늘 할 일 변경, 매수 관심 종목의 큰 뉴스 / info = 그 외
 읽은 문서를 고칠 때는 if_version 을 붙인다.
 
 ## 5. 시그널 규칙 (반드시 지킨다)

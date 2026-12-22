@@ -31,6 +31,9 @@
 목표 환율이나 하루 변동률을 넣어 두면, 조건에 닿을 때 원인과 함께 [중요] 푸시가 옵니다(조건마다 하루 한 번).
 '미국 마감 정리'와 '국내 마감' 알림에는 조건과 관계없이 환율 한 줄이 붙습니다.
 
+**가격 알림**: 페이지의 '가격 알림'에 종목·조건(이하/이상)·가격을 넣으면, 정기 알림과 미국 장중 매시 10분(뉴욕 10:10~15:10) 전용 점검이
+가격을 확인해 조건에 닿는 순간 [긴급] 푸시를 보냅니다. 한 번 울리면 꺼집니다. 실시간 체결 감시는 아니라서 최대 약 1시간 늦을 수 있습니다.
+
 **앤트로픽 IPO 워치**: 알림마다 상장 진행 상황(증권신고서 공개 → 로드쇼 → 공모가 범위 → 공모가 확정 → 상장)을 확인합니다.
 단계가 올라가면 [중요], 거래가 시작되면 [긴급] 푸시가 옵니다. 공시·회사 발표로 확인된 단계만 올리고, 보도는 '미확정'으로 표시합니다.
 이 데스크를 운영하는 Claude는 앤트로픽이 만든 모델이라, 앤트로픽은 사실만 전하고 매수 시그널은 내지 않습니다.
@@ -48,12 +51,13 @@
 
 - `desk/index.html` — 데스크 페이지 소스 (Artifact로 게시됨)
 - `desk/routine-prompt.md` — 알림 루틴 3개(미국 장중 4회, 장 사이 4회, 토요일 주간 복기)가 매번 실행하는 지시문
+- `desk/price-check-prompt.md` — 미국 장중 매시 가격 알림 전용 점검 지시문
 - `data/watchlist.csv` — 원본 엑셀을 옮긴 워치리스트
 - `data/seed_2026-09-25.py` — 첫날 넣은 뉴스 14건과 시그널 데이터
 
 페이지 데이터(뉴스, 시그널, 알림 기록, 평가금액)는 Artifact 데이터베이스에 있습니다.
 컬렉션: `news`, `picks`, `alerts`, `events`, `positions`, `signalLog`, `checks/<날짜>`,
-`fxHistory`, `fxAlerts/settings`, `fxAlerts/state`,
+`fxHistory`, `fxAlerts/settings`, `fxAlerts/state`, `priceAlerts`, `ipo/anthropic`,
 `meta/market`, `meta/plan`, `meta/status`, `meta/today`, `meta/fx`, `portfolio/main`.
 
 ## 주의

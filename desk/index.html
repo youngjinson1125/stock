@@ -741,6 +741,19 @@
     max-width:100%;
   }
 
+  /* ---------- price alerts ---------- */
+  .pa{ margin-top:16px; }
+  .pa .tbl{ min-width:560px; }
+  .pa-form{
+    display:flex;
+    gap:8px;
+    flex-wrap:wrap;
+    align-items:flex-end;
+    margin-top:12px;
+  }
+  .pa-form .field{ min-width:110px; flex:1 1 120px; }
+  .pa-form .field.grow{ flex:2 1 180px; }
+
   /* ---------- ipo watch ---------- */
   .ipo{ margin-top:16px; }
   .ipo-head-r{ display:flex; gap:8px; align-items:baseline; flex-wrap:wrap; }
@@ -899,6 +912,27 @@
       <ul class="events" id="events"></ul>
     </section>
   </div>
+
+  <section class="panel pa" id="paSect" aria-labelledby="paHead">
+    <div class="panel-head">
+      <h2 id="paHead">가격 알림</h2>
+      <span class="panel-meta" id="paMeta">조건에 닿으면 [긴급] 푸시 · 한 번 울리면 꺼집니다</span>
+    </div>
+    <div class="tbl-wrap">
+      <table class="tbl">
+        <thead><tr><th>종목</th><th>조건</th><th>현재가</th><th>남은 거리</th><th>상태</th><th></th></tr></thead>
+        <tbody id="paBody"></tbody>
+      </table>
+    </div>
+    <form class="pa-form" id="paForm" autocomplete="off">
+      <div class="field grow"><label for="paName">종목</label><input id="paName" list="stockNames" placeholder="예: 엔비디아" required></div>
+      <div class="field"><label for="paOp">조건</label><select id="paOp"><option value="below">이하로 내려가면</option><option value="above">이상으로 오르면</option></select></div>
+      <div class="field"><label for="paPrice">가격</label><input id="paPrice" class="num" inputmode="decimal" placeholder="125" required></div>
+      <div class="field"><label for="paCur">통화</label><select id="paCur"><option value="USD">달러</option><option value="KRW">원</option></select></div>
+      <button class="mini solid" type="submit" id="paSave">알림 추가</button>
+      <span class="form-msg" id="paMsg" role="status"></span>
+    </form>
+  </section>
 
   <section class="panel ipo" id="ipoSect" aria-labelledby="ipoHead" hidden>
     <div class="panel-head">
@@ -1217,6 +1251,8 @@
   var fxHist = [];
   var fxSet = null;
   var ipo = null;
+  var priceAlerts = [];
+  var loadedPa = false;
   var loaded = { news:false, picks:false, alerts:false, positions:false, today:false, events:false };
   var dbRef = null;
   var filter = { kind:"all", value:null };
@@ -2065,6 +2101,99 @@
     }).then(function(){ btn.disabled = false; });
   });
 
+  /* ---------- price alerts ---------- */
+  function renderPriceAlerts(){
+    var body = $("paBody");
+    body.textContent = "";
+    var list = priceAlerts.slice().sort(function(a,b){
+      var aa = a.active !== false ? 0 : 1, bb = b.active !== false ? 0 : 1;
+      return (aa - bb) || str(b.createdAt).localeCompare(str(a.createdAt));
+    });
+    list.forEach(function(a){
+      var cur = curOf(a);
+      var target = num(a.target), last = num(a.lastPrice);
+      var below = str(a.op) !== "above";
+      var tr = el("tr");
+      var nm = el("td", "name");
+      nm.appendChild(el("b", null, str(a.name)));
+      if (str(a.ticker)) nm.appendChild(el("small", null, str(a.ticker)));
+      tr.appendChild(nm);
+      tr.appendChild(el("td", null, money(target, cur) + (below ? " 이하" : " 이상")));
+      var lc = el("td", null, money(last, cur));
+      if (str(a.lastPriceAt)) lc.appendChild(el("span", "sub", fmtStamp(a.lastPriceAt) || ""));
+      tr.appendChild(lc);
+      var dist = el("td");
+      if (target != null && last != null && last) {
+        var d = (target / last - 1) * 100;
+        dist.textContent = pct(d);
+        dist.className = d < 0 ? "down" : "up";
+      } else {
+        dist.textContent = "—";
+      }
+      tr.appendChild(dist);
+      var st = el("td");
+      var chip;
+      if (a.active === false && str(a.firedAt)) {
+        chip = el("span", "state", "발동 " + (fmtStamp(a.firedAt) || ""));
+        chip.setAttribute("data-s", "stop");
+      } else if (a.active === false) {
+        chip = el("span", "state", "꺼짐");
+        chip.setAttribute("data-s", "none");
+      } else {
+        var near = target != null && last != null && Math.abs(target / last - 1) <= 0.03;
+        chip = el("span", "state", near ? "근접 (3% 이내)" : "감시 중");
+        chip.setAttribute("data-s", near ? "near" : "ok");
+      }
+      st.appendChild(chip);
+      if (a.active === false && num(a.firedPrice) != null) st.appendChild(el("span", "sub", "발동가 " + money(a.firedPrice, cur)));
+      tr.appendChild(st);
+      var act = el("td");
+      var del = el("button", "mini", "삭제");
+      del.type = "button";
+      del.disabled = !dbRef;
+      del.addEventListener("click", function(){
+        if (!dbRef) return;
+        del.disabled = true;
+        dbRef.doc("priceAlerts/" + a.id).delete().catch(function(){ del.disabled = false; });
+      });
+      act.appendChild(del);
+      tr.appendChild(act);
+      body.appendChild(tr);
+    });
+    if (!list.length) {
+      var tr0 = el("tr");
+      var td0 = el("td", "name", loadedPa ? "등록된 가격 알림이 없습니다." : "불러오는 중입니다.");
+      td0.colSpan = 6;
+      tr0.appendChild(td0);
+      body.appendChild(tr0);
+    }
+  }
+  $("paName").addEventListener("change", function(){
+    $("paCur").value = isKR($("paName").value.trim()) ? "KRW" : "USD";
+  });
+  $("paForm").addEventListener("submit", function(ev){
+    ev.preventDefault();
+    var msg = $("paMsg");
+    var name = $("paName").value.trim();
+    var price = parseNum($("paPrice").value);
+    if (!name) { msg.textContent = "종목을 입력해 주세요."; return; }
+    if (price == null || price <= 0) { msg.textContent = "가격을 숫자로 입력해 주세요."; return; }
+    if (!dbRef) { msg.textContent = "저장소에 연결되지 않아 추가할 수 없습니다."; return; }
+    var op = $("paOp").value === "above" ? "above" : "below";
+    var btn = $("paSave");
+    btn.disabled = true;
+    dbRef.collection("priceAlerts").add({
+      name:name, ticker:tickerOf(name), currency:$("paCur").value === "KRW" ? "KRW" : "USD",
+      op:op, target:price, active:true, createdAt:new Date().toISOString()
+    }).then(function(){
+      msg.textContent = name + " " + (op === "below" ? "이하" : "이상") + " 알림을 추가했습니다. 다음 확인부터 감시합니다.";
+      $("paName").value = "";
+      $("paPrice").value = "";
+    }).catch(function(){
+      msg.textContent = "추가하지 못했습니다. 이 페이지의 편집 권한이 있는지 확인해 주세요.";
+    }).then(function(){ btn.disabled = false; });
+  });
+
   /* ---------- ipo watch ---------- */
   var IPO_STEPS = [
     ["rumor","보도"],["s1","증권신고서 공개"],["roadshow","로드쇼"],
@@ -2366,7 +2495,7 @@
 
   function renderFeedAll(){ renderFilters(); renderNote(); renderFeed(); }
   function renderAll(){
-    renderStamp(); renderTodo(); renderEvents(); renderIpo(); renderRail(); renderFx(); renderHoldings(); renderTrack();
+    renderStamp(); renderTodo(); renderEvents(); renderPriceAlerts(); renderIpo(); renderRail(); renderFx(); renderHoldings(); renderTrack();
     renderSignals(); renderReview(); renderLog(); renderFeedAll(); renderBoard();
   }
 
@@ -2455,6 +2584,12 @@
         fxHist = snap.docs.map(function(d){ var v = d.data() || {}; v.id = d.id; return v; });
         renderFx();
       }, function(){});
+
+      db.collection("priceAlerts").limit(100).onSnapshot(function(snap){
+        priceAlerts = snap.docs.map(function(d){ var v = d.data() || {}; v.id = d.id; return v; });
+        loadedPa = true;
+        renderPriceAlerts();
+      }, function(){ loadedPa = true; renderPriceAlerts(); });
 
       db.doc("ipo/anthropic").onSnapshot(function(snap){
         ipo = (snap.exists && snap.data()) || null;
