@@ -38,6 +38,11 @@
 단계가 올라가면 [중요], 거래가 시작되면 [긴급] 푸시가 옵니다. 공시·회사 발표로 확인된 단계만 올리고, 보도는 '미확정'으로 표시합니다.
 이 데스크를 운영하는 Claude는 앤트로픽이 만든 모델이라, 앤트로픽은 사실만 전하고 매수 시그널은 내지 않습니다.
 
+**관심 종목 브리핑 (현대차·S&P 500)**: 페이지의 '관심 종목 브리핑' 카드에 현대차(005380)와 S&P 500 지수의 최신 가격, 움직인 이유, 핵심 숫자, 관련 뉴스가 모입니다.
+현대차는 '국내 장중'·'국내 마감'·'미국 마감 정리', S&P 500은 미국 장중 4회·'미국 마감 정리'·'미국 개장 전'(선물)에 갱신됩니다.
+'국내 마감' 푸시에 현대차 한 줄, '미국 마감 정리'·'미국 개장 전' 푸시에 S&P 500 한 줄이 붙고, 현대차 ±5%·S&P 500 ±1.5% 이상이면 [중요]로 올라갑니다.
+S&P 500은 지수라 시그널을 매기지 않습니다.
+
 ## 페이지 사용법
 
 1. **오늘 할 일**: 알림이 다음 거래일에 할 행동을 3~6개로 정리합니다. 한 일은 체크하세요.
@@ -57,7 +62,7 @@
 
 페이지 데이터(뉴스, 시그널, 알림 기록, 평가금액)는 Artifact 데이터베이스에 있습니다.
 컬렉션: `news`, `picks`, `alerts`, `events`, `positions`, `signalLog`, `checks/<날짜>`,
-`fxHistory`, `fxAlerts/settings`, `fxAlerts/state`, `priceAlerts`, `ipo/anthropic`,
+`fxHistory`, `fxAlerts/settings`, `fxAlerts/state`, `priceAlerts`, `ipo/anthropic`, `focus`,
 `meta/market`, `meta/plan`, `meta/status`, `meta/today`, `meta/fx`, `portfolio/main`.
 
 ## 주의

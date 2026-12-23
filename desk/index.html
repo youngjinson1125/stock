@@ -741,6 +741,36 @@
     max-width:100%;
   }
 
+  /* ---------- focus briefing ---------- */
+  .focus{ margin-top:16px; }
+  .focus-grid{
+    display:grid;
+    grid-template-columns:repeat(auto-fit, minmax(300px, 1fr));
+    gap:14px;
+    margin-top:12px;
+  }
+  .fcard{
+    border:1px solid var(--rule);
+    border-radius:4px;
+    background:var(--surface-2);
+    padding:13px 15px 12px;
+    display:flex;
+    flex-direction:column;
+    gap:7px;
+    min-width:0;
+  }
+  .fcard-head{ display:flex; align-items:baseline; gap:8px; flex-wrap:wrap; }
+  .fcard-name{ font-size:16px; font-weight:600; }
+  .fcard-kind{ font-size:11px; color:var(--ink-3); }
+  .fcard-price{ display:flex; align-items:baseline; gap:8px; flex-wrap:wrap; }
+  .fcard-price .v{ font-size:22px; font-weight:600; }
+  .fcard-price .d{ font-size:13px; font-weight:600; }
+  .fcard-asof{ font-size:11.5px; color:var(--ink-3); }
+  .fcard p{ margin:0; font-size:13.5px; color:var(--ink-2); }
+  .fcard ul{ margin:0; padding-left:18px; font-size:13px; color:var(--ink-2); }
+  .fcard li{ margin:2px 0; }
+  .fcard-foot{ display:flex; gap:8px; flex-wrap:wrap; align-items:center; margin-top:2px; }
+
   /* ---------- price alerts ---------- */
   .pa{ margin-top:16px; }
   .pa .tbl{ min-width:560px; }
@@ -912,6 +942,14 @@
       <ul class="events" id="events"></ul>
     </section>
   </div>
+
+  <section class="panel focus" id="focusSect" aria-labelledby="focusHead">
+    <div class="panel-head">
+      <h2 id="focusHead">관심 종목 브리핑</h2>
+      <span class="panel-meta">알림마다 가격과 소식 갱신</span>
+    </div>
+    <div class="focus-grid" id="focusGrid"></div>
+  </section>
 
   <section class="panel pa" id="paSect" aria-labelledby="paHead">
     <div class="panel-head">
@@ -1214,6 +1252,9 @@
       ["애보트 래버러토리스","ABT"],["CVS 헬스","CVS"],["유나이티드헬스 그룹","UNH"],
       ["크리스퍼 테라퓨틱스","CRSP"]
     ]},
+    { key:"추가 관심", note:"추가", stocks:[
+      ["현대차","005380"],["S&P 500","SPX"]
+    ]},
     { key:"IPO 대기", note:"추가", stocks:[
       ["앤트로픽",""]
     ]},
@@ -1252,6 +1293,8 @@
   var fxSet = null;
   var ipo = null;
   var priceAlerts = [];
+  var focus = [];
+  var loadedFocus = false;
   var loadedPa = false;
   var loaded = { news:false, picks:false, alerts:false, positions:false, today:false, events:false };
   var dbRef = null;
@@ -2101,6 +2144,65 @@
     }).then(function(){ btn.disabled = false; });
   });
 
+  /* ---------- focus briefing ---------- */
+  function fmtLevel(v, f){
+    if (v == null) return "—";
+    if (str(f.currency) === "KRW") return Math.round(v).toLocaleString("ko-KR") + "원";
+    if (str(f.currency) === "USD") return "$" + v.toLocaleString("en-US", { minimumFractionDigits:2, maximumFractionDigits:2 });
+    return v.toLocaleString("en-US", { minimumFractionDigits:2, maximumFractionDigits:2 });
+  }
+  function renderFocus(){
+    var grid = $("focusGrid");
+    grid.textContent = "";
+    var list = focus.slice().sort(function(a,b){ return (num(a.order) || 99) - (num(b.order) || 99); });
+    list.forEach(function(f){
+      var c = el("article", "fcard");
+      var head = el("div", "fcard-head");
+      head.appendChild(el("span", "fcard-name", str(f.name)));
+      var kind = [str(f.ticker), str(f.kind) === "index" ? "지수" : str(f.market)].filter(Boolean).join(" · ");
+      if (kind) head.appendChild(el("span", "fcard-kind", kind));
+      c.appendChild(head);
+
+      var pr = el("div", "fcard-price");
+      pr.appendChild(el("span", "v mono", fmtLevel(num(f.price), f)));
+      var chg = num(f.chg), p = num(f.pct);
+      if (chg != null || p != null) {
+        var ref = p != null ? p : chg;
+        var dtxt = [chg != null ? (chg > 0 ? "+" : chg < 0 ? "−" : "±") + Math.abs(chg).toLocaleString("en-US", { maximumFractionDigits:2 }) : "", p != null ? "(" + pct(p) + ")" : ""].filter(Boolean).join(" ");
+        pr.appendChild(el("span", "d mono " + (ref > 0 ? "up" : ref < 0 ? "down" : "flat"), dtxt));
+      }
+      c.appendChild(pr);
+      var asof = [str(f.asOf), str(f.extra)].filter(Boolean).join(" · ");
+      if (asof) c.appendChild(el("div", "fcard-asof", asof));
+      if (str(f.summary)) c.appendChild(el("p", null, str(f.summary)));
+      var pts = arr(f.points);
+      if (pts.length) {
+        var ul = el("ul");
+        pts.forEach(function(t){ ul.appendChild(el("li", null, t)); });
+        c.appendChild(ul);
+      }
+      var name = str(f.name);
+      var cnt = items.filter(function(it){ return arr(it.hits).indexOf(name) !== -1; }).length;
+      var foot = el("div", "fcard-foot");
+      var b = el("button", "tick", "관련 뉴스 " + cnt + "건");
+      b.type = "button";
+      b.disabled = !cnt;
+      b.addEventListener("click", function(){
+        filter = { kind:"stock", value:name };
+        renderFeedAll();
+        $("feedSect").scrollIntoView({ block:"start", behavior:"smooth" });
+      });
+      foot.appendChild(b);
+      var sg = SIG[signalFor(name)];
+      if (sg) foot.appendChild(el("span", "stock-sig " + sg.cls, "시그널 " + sg.label));
+      var when = fmtStamp(f.updatedAt);
+      if (when) foot.appendChild(el("span", "fcard-asof", when + " 갱신"));
+      c.appendChild(foot);
+      grid.appendChild(c);
+    });
+    if (!list.length) grid.appendChild(el("div", "side-why", loadedFocus ? "브리핑할 종목이 없습니다." : "불러오는 중입니다."));
+  }
+
   /* ---------- price alerts ---------- */
   function renderPriceAlerts(){
     var body = $("paBody");
@@ -2495,7 +2597,7 @@
 
   function renderFeedAll(){ renderFilters(); renderNote(); renderFeed(); }
   function renderAll(){
-    renderStamp(); renderTodo(); renderEvents(); renderPriceAlerts(); renderIpo(); renderRail(); renderFx(); renderHoldings(); renderTrack();
+    renderStamp(); renderTodo(); renderEvents(); renderFocus(); renderPriceAlerts(); renderIpo(); renderRail(); renderFx(); renderHoldings(); renderTrack();
     renderSignals(); renderReview(); renderLog(); renderFeedAll(); renderBoard();
   }
 
@@ -2522,7 +2624,7 @@
           };
         }).filter(function(it){ return it.title; });
         loaded.news = true;
-        renderStamp(); renderFeedAll(); renderBoard();
+        renderStamp(); renderFeedAll(); renderBoard(); renderFocus();
       }, function(){ loaded.news = true; renderFeed(); });
 
       db.collection("picks").onSnapshot(function(snap){
@@ -2584,6 +2686,12 @@
         fxHist = snap.docs.map(function(d){ var v = d.data() || {}; v.id = d.id; return v; });
         renderFx();
       }, function(){});
+
+      db.collection("focus").limit(50).onSnapshot(function(snap){
+        focus = snap.docs.map(function(d){ var v = d.data() || {}; v.id = d.id; return v; });
+        loadedFocus = true;
+        renderFocus();
+      }, function(){ loadedFocus = true; renderFocus(); });
 
       db.collection("priceAlerts").limit(100).onSnapshot(function(snap){
         priceAlerts = snap.docs.map(function(d){ var v = d.data() || {}; v.id = d.id; return v; });
